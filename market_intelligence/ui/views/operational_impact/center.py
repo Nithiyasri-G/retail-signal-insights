@@ -73,19 +73,17 @@ def render_operational_impact_center(nvidia_key: str, nvidia_model: str) -> None
         st.caption("No run in this session yet. Use Run intelligence in the left panel to refresh; earlier incidents are shown below.")
 
     def _tab_label(name: str, incident_type: str) -> str:
-        """"Weather (6 live)" when the latest run produced incidents, else "Weather (16 earlier)".
-
-        One bare number used to mean two different things: this run's incidents once a run existed,
-        and every stored incident before that.
-        """
+        """Make the tab title show whether it contains this run's live incidents or history."""
         live = [
             inc for inc in incidents
             if inc.get("Type") == incident_type and "Demonstration" not in str(inc.get("Source", ""))
         ]
         if live:
-            return f"{name} ({len(live)} live)"
+            return f"{name} (Live · {len(live)})"
         earlier = int(((all_incidents["Type"] == incident_type) & (all_incidents["Demo"] == 0)).sum())
-        return f"{name} ({earlier} earlier)"
+        if earlier:
+            return f"{name} (Earlier · {earlier})"
+        return f"{name} (No incidents)"
 
     tab_labels = [_tab_label("Weather", "Weather"), _tab_label("Product recall", "Product Recall")]
     if scenario_lab_enabled():
