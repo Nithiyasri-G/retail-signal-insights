@@ -168,6 +168,52 @@ def load_incident_payload(incident_id: str) -> Optional[Dict[str, Any]]:
     return incident
 
 
+def load_live_weather_incidents_from_run_history(limit: int = 100) -> list[Dict[str, Any]]:
+    """Recover live Weather payloads from saved run snapshots.
+
+    The operational incident table is the normal source for the inbox. This
+    fallback supports older/local databases where a full run snapshot was saved
+    but an incident row was not, and intentionally excludes generated scenarios.
+    """
+    try:
+        with sqlite3.connect(settings.RUN_HISTORY_DB, timeout=10) as conn:
+            rows = conn.execute(
+                "SELECT timestamp, payload_json FROM run_evidence ORDER BY timestamp DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+
+    recovered: list[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for timestamp, payload_json in rows:
+        try:
+            run = json.loads(payload_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        for incident in run.get("operational_incidents_snapshot", []) or []:
+            if not isinstance(incident, dict) or incident.get("Type") != "Weather":
+                continue
+            evidence = incident.get("Evidence") or {}
+            if evidence.get("is_demo_scenario") or "Demonstration" in str(incident.get("Source", "")):
+                continue
+            incident_id = str(incident.get("Incident ID", "") or "")
+            if not incident_id or incident_id in seen:
+                continue
+            seen.add(incident_id)
+            incident = dict(incident)
+            incident["_history_created_at"] = str(timestamp or incident.get("Run ID", ""))
+            scenario = incident.get("Scenario")
+            if isinstance(scenario, dict):
+                scenario = dict(scenario)
+                for frame_key in ("scenario_df", "staffing_df", "employee_detail_df", "traffic_df"):
+                    if isinstance(scenario.get(frame_key), list):
+                        scenario[frame_key] = pd.DataFrame(scenario[frame_key])
+                incident["Scenario"] = scenario
+            recovered.append(incident)
+    return recovered
+
+
 def save_decision(incident_id: str, actor: str, decision: str, reason: str, modified_action: str = "", expected_run_id: Optional[str] = None) -> None:
     if decision == "Modified" and not modified_action.strip():
         raise ValueError("Modified action is required.")

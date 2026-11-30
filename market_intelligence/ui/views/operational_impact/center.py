@@ -13,7 +13,12 @@ import streamlit as st
 from market_intelligence.data.demo import demo_product_catalog, demo_recall_catalog
 from market_intelligence.data.demo_scenarios import DEMO_SCENARIO_STATES, DEMO_SCENARIO_WEATHER_EVENT_TYPES, demo_recall_probable_scenario, demo_recall_scenario, demo_weather_alert_scenario
 from market_intelligence.incidents.builders import build_recall_incidents, build_weather_incident, build_weather_incidents
-from market_intelligence.persistence.operational_store import _json_safe_incident, load_incidents, save_incident
+from market_intelligence.persistence.operational_store import (
+    _json_safe_incident,
+    load_incidents,
+    load_live_weather_incidents_from_run_history,
+    save_incident,
+)
 from market_intelligence.ui.components import render_metric_card, style_presentable_dataframe
 from market_intelligence.ui.views.operational_impact.incident_detail import render_incident_detail_panel
 from market_intelligence.ui.views.operational_impact.recall_tab import render_recall_incident_tab
@@ -73,7 +78,11 @@ def render_operational_impact_center(nvidia_key: str, nvidia_model: str) -> None
         st.caption("No run in this session yet. Use Run intelligence in the left panel to refresh; earlier incidents are shown below.")
 
     def _tab_label(name: str, incident_type: str) -> str:
-        """Make the tab title show whether it contains this run's live incidents or history."""
+        """"Weather (6 live)" when the latest run produced incidents, else "Weather (16 earlier)".
+
+        One bare number used to mean two different things: this run's incidents once a run existed,
+        and every stored incident before that.
+        """
         live = [
             inc for inc in incidents
             if inc.get("Type") == incident_type and "Demonstration" not in str(inc.get("Source", ""))
@@ -81,9 +90,26 @@ def render_operational_impact_center(nvidia_key: str, nvidia_model: str) -> None
         if live:
             return f"{name} (Live · {len(live)})"
         earlier = int(((all_incidents["Type"] == incident_type) & (all_incidents["Demo"] == 0)).sum())
+        if incident_type == "Weather":
+            persisted_weather_ids = set(
+                all_incidents.loc[
+                    (all_incidents["Type"] == "Weather") & (all_incidents["Demo"] == 0),
+                    "Incident ID",
+                ].astype(str)
+            )
+            active_weather_ids = {
+                str(inc.get("Incident ID", ""))
+                for inc in incidents
+                if inc.get("Type") == "Weather" and "Demonstration" not in str(inc.get("Source", ""))
+            }
+            recovered_weather_ids = {
+                str(inc.get("Incident ID", ""))
+                for inc in load_live_weather_incidents_from_run_history()
+            }
+            earlier = len((persisted_weather_ids | recovered_weather_ids) - active_weather_ids)
         if earlier:
-            return f"{name} (Earlier · {earlier})"
-        return f"{name} (No incidents)"
+            return f"{name} (Earlier · {earlier})" if earlier else f"{name} (No incidents)"
+        return f"{name} (Earlier · {earlier})" if earlier else f"{name} (No incidents)"
 
     tab_labels = [_tab_label("Weather", "Weather"), _tab_label("Product recall", "Product Recall")]
     if scenario_lab_enabled():

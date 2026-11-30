@@ -257,6 +257,8 @@ def build_internal_validation_plan(feature_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_recommended_actions(feature_df: pd.DataFrame, results: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
+    from market_intelligence.signals.retail_context import signal_short_label
+
     actions = []
     if feature_df.empty:
         return [{"label": "Setup", "title": "Run signal sources", "body": "Enable at least one source to generate normalized external signals."}]
@@ -280,6 +282,8 @@ def build_recommended_actions(feature_df: pd.DataFrame, results: Dict[str, Dict[
                 "label": owner,
                 "title": title,
                 "body": body,
+                "signal": signal_short_label(row),
+                "level": risk_band(float(row.get("risk_score") or 0)),
             }
         )
     apify_result = results.get("apify")

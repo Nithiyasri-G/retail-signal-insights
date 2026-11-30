@@ -7,7 +7,11 @@ from typing import List
 import pandas as pd
 import streamlit as st
 
-from market_intelligence.persistence.operational_store import load_incident_payload, load_incidents
+from market_intelligence.persistence.operational_store import (
+    load_incident_payload,
+    load_incidents,
+    load_live_weather_incidents_from_run_history,
+)
 from market_intelligence.ui.components import style_operational_dataframe
 from market_intelligence.ui.views.operational_impact.inbox import incident_filters, incident_table, live_feed_note, pin_selected
 from market_intelligence.ui.views.operational_impact.incident_detail import render_incident_detail_panel
@@ -23,6 +27,7 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
 
     weather_meta = load_incidents()
     weather_meta = weather_meta[(weather_meta["Type"] == "Weather") & (weather_meta["Demo"] == 0)].copy()
+    history_payload_lookup: Dict[str, Dict[str, Any]] = {}
 
     # ------------------------------------------------------------------
     # Build the ACTIVE incident set explicitly:
@@ -38,6 +43,37 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
     ]
     current_live_ids = {inc["Incident ID"] for inc in current_live_incidents}
 
+    # Some older local databases contain the completed run snapshot but are
+    # missing a corresponding operational_incidents row. Recover those real NOAA
+    # incidents for history; the generated what-if/sample scenario is never used
+    # as a substitute when a prior live incident can be recovered.
+    known_history_ids = set(weather_meta["Incident ID"].astype(str))
+    recovered_rows = []
+    for payload in load_live_weather_incidents_from_run_history():
+        incident_id = str(payload.get("Incident ID", "") or "")
+        if not incident_id or incident_id in known_history_ids or incident_id in current_live_ids:
+            continue
+        history_payload_lookup[incident_id] = payload
+        recovered_rows.append(
+            {
+                "Incident ID": incident_id,
+                "Created At": payload.get("_history_created_at", payload.get("Run ID", "")),
+                "Type": "Weather",
+                "Priority": payload.get("Priority", ""),
+                "Decision Status": payload.get("Decision Status", "Proposed"),
+                "Affected Scope": payload.get("Affected Scope", ""),
+                "State": (payload.get("Scenario") or {}).get("state", ""),
+                "Product": "",
+                "Event": payload.get("Event", ""),
+                "Store IDs": ", ".join(payload.get("Store IDs", []) or []),
+                "Run ID": payload.get("Run ID", ""),
+                "Demo": 0,
+            }
+        )
+        known_history_ids.add(incident_id)
+    if recovered_rows:
+        weather_meta = pd.concat([weather_meta, pd.DataFrame(recovered_rows)], ignore_index=True)
+
     # The operational inbox is live-only. Synthetic scenarios have separate persistence.
     active_lookup = {
         inc["Incident ID"]: inc for inc in current_live_incidents
@@ -47,7 +83,12 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
     if not active_lookup:
         if st.session_state.get("run"):
             reason = live_feed_note(st.session_state.get("run"), "weather", "NOAA weather alerts")
-            st.caption(f"No live weather incidents. {reason} {len(weather_meta)} earlier incident(s) are listed below.")
+            earlier_note = (
+                f" {len(weather_meta)} earlier incident(s) are listed below."
+                if len(weather_meta)
+                else " No saved weather incidents are available, so a labeled sample is shown below."
+            )
+            st.caption(f"No live weather incidents. {reason}{earlier_note}")
     else:
         # Use the stored metadata only as the base frame; if the just-created
         # demo is not yet represented there for any reason, synthesize one
@@ -144,6 +185,9 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
                 [c for c in ("Operational Priority", "Incident Reference") if c in visible_cols]
                 + [c for c in visible_cols if c not in ("Operational Priority", "Incident Reference")]
             )
+            # Full actions are repeated in the selected incident detail; keep the
+            # inbox concise while retaining Recommended Action in the CSV export.
+            table_cols = [c for c in visible_cols if c != "Recommended Action"]
 
             with export_col:
                 st.download_button(
@@ -155,14 +199,13 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
                     width="stretch",
                 )
             clicked = incident_table(
-                filtered_df[visible_cols],
+                filtered_df[table_cols],
                 "oic_weather_inbox_table",
                 {
                     "Operational Priority": st.column_config.TextColumn("Priority", width=75),
                     "Weather Event": st.column_config.TextColumn(width=150),
                     "Area of Impact": st.column_config.TextColumn(width=190),
                     "Alert Window": st.column_config.TextColumn(width=190),
-                    "Recommended Action": st.column_config.TextColumn(width="large"),
                     "Store Exposure": st.column_config.TextColumn(width=190),
                     "Store Match": st.column_config.TextColumn(width=140),
                     "Incident Reference": st.column_config.TextColumn(width=150),
@@ -232,7 +275,10 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
         st.markdown('<div class="small-header">Earlier incidents</div>', unsafe_allow_html=True)
 
     if history_df.empty:
-        st.caption("No earlier weather incidents are available yet.")
+        st.info(
+            "No live weather incidents were found in the current run, and no earlier live weather incidents are saved here yet. "
+            "What-if scenarios remain in the separate What-if scenario tab."
+        )
     else:
         history_display = history_df.sort_values("Created At", ascending=False).head(20)
 
@@ -240,7 +286,7 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
         # only by Incident ID -- the exact complaint the live inbox was fixed for. The
         # history table now carries the same differentiators: the alert's own geography
         # and window, which is what actually separates two alerts of one event type.
-        history_display = enrich_weather_inbox(history_display)
+        history_display = enrich_weather_inbox(history_display, history_payload_lookup)
 
         history_cols = [
             "Incident Reference",
@@ -291,7 +337,8 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
             selected_history_id = history_ids[history_click]
             selected_history_created_at = str(history_display.iloc[history_click].get("Created At", "") or "")
             render_incident_detail_panel(
-                load_incident_payload(str(selected_history_id)),
+                history_payload_lookup.get(str(selected_history_id))
+                or load_incident_payload(str(selected_history_id)),
                 str(selected_history_id),
                 selected_history_created_at,
                 nvidia_key,

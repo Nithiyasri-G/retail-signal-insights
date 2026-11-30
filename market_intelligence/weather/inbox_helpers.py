@@ -60,7 +60,10 @@ def _referenced_weather_incident(
     return None
 
 
-def enrich_weather_inbox(weather_df: pd.DataFrame) -> pd.DataFrame:
+def enrich_weather_inbox(
+    weather_df: pd.DataFrame,
+    payload_lookup: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> pd.DataFrame:
     """Add decision-useful Weather columns from each incident payload.
 
     The persisted inbox table stays lightweight; these fields are derived at render time so
@@ -73,7 +76,7 @@ def enrich_weather_inbox(weather_df: pd.DataFrame) -> pd.DataFrame:
     for _, base in weather_df.iterrows():
         record = base.to_dict()
         incident_id = str(record.get("Incident ID", ""))
-        payload = load_incident_payload(incident_id) or {}
+        payload = (payload_lookup or {}).get(incident_id) or load_incident_payload(incident_id) or {}
         evidence = payload.get("Evidence", {}) or {}
         alert = evidence.get("alert", {}) or {}
         scenario = payload.get("Scenario", {}) or {}

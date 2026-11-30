@@ -47,6 +47,20 @@ def safe_request(
     json_body: Optional[Dict[str, Any]] = None,
     timeout: int = 30,
 ) -> Tuple[bool, Any, str]:
+    # requests/urllib3 encodes HTTP/1.1 headers as Latin-1. A pasted credential
+    # can accidentally contain a Unicode character such as an arrow; validate it
+    # first so the issue is reported instead of escaping as UnicodeEncodeError.
+    for name, value in (headers or {}).items():
+        try:
+            name.encode("ascii")
+            str(value).encode("latin-1")
+        except UnicodeEncodeError:
+            return (
+                False,
+                None,
+                "Request header contains a character unsupported by HTTP. Check the configured credential or header value and paste only the original value.",
+            )
+
     is_post = method.upper() == "POST"
     attempts = 1 if is_post else GET_ATTEMPTS
     message = ""

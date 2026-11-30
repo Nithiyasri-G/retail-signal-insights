@@ -151,22 +151,37 @@ def render_decision_summary(feature_df: pd.DataFrame, results: Dict[str, Dict[st
     cards = []
     for action in build_recommended_actions(feature_df, results):
         why, _, next_step = str(action["body"]).partition("Next:")
-        next_html = (
-            f"<div class='decision-label'>Suggested next step</div><div class='decision-body'>{escape(next_step.strip())}</div>"
+        level = str(action.get("level", "")).strip().lower()
+        level_class = f"lv-{level}" if level in {"high", "medium", "low"} else "lv-none"
+        signal = str(action.get("signal") or action.get("title") or "External signal")
+        owner = str(action.get("label") or "Planning owner")
+        category = str(action.get("title") or "Business review")
+        evidence_html = (
+            f"<div class='decision-detail'><div class='decision-label'>Evidence</div>"
+            f"<div class='decision-body'>{escape(why.strip())}</div></div>"
+            if why.strip()
+            else ""
+        )
+        review_html = (
+            f"<div class='decision-detail decision-review'><div class='decision-label'>Required review</div>"
+            f"<div class='decision-body'>{escape(next_step.strip())}</div></div>"
             if next_step.strip()
             else ""
         )
         cards.append(
-            "<div class='decision-card'>"
-            f"<div class='decision-owner'>{escape(action['label'])}</div>"
-            f"<div class='decision-title'>{escape(action['title'])}</div>"
-            f"<div class='decision-label'>Why it may matter</div><div class='decision-body'>{escape(why.strip())}</div>"
-            f"{next_html}"
+            f"<div class='decision-card {level_class}'>"
+            f"<div class='decision-card-head'><span class='decision-priority {level_class}'>{escape(action.get('level', 'Review'))} priority</span>"
+            "<span class='decision-kicker'>External signal</span></div>"
+            f"<div class='decision-signal'>{escape(signal)}</div>"
+            f"<div class='decision-title'>{escape(category)}</div>"
+            f"<div class='decision-owner-row'><span class='decision-label'>Review owner</span><span class='decision-owner'>{escape(owner)}</span></div>"
+            f"{evidence_html}{review_html}"
             "</div>"
         )
     if not cards:
         cards.append(
-            "<div class='decision-card'><div class='decision-owner'>Setup</div><div class='decision-title'>Run signal sources</div><div class='decision-body'>No decision cards are available until normalized external signals are generated.</div></div>"
+            "<div class='decision-card'><div class='decision-signal'>Run signal sources</div>"
+            "<div class='decision-body'>No decision cards are available until normalized external signals are generated.</div></div>"
         )
     st.markdown("<div class='decision-grid'>" + "".join(cards[:4]) + "</div>", unsafe_allow_html=True)
 

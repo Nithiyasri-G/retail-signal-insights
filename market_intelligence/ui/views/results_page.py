@@ -1,4 +1,5 @@
 import json
+from html import escape
 import streamlit as st
 
 from market_intelligence.signals.labels import client_feature_table, cpi_month_note, latest_cpi_month
@@ -86,10 +87,24 @@ def _render_results_body(ctx) -> None:
                 for name in kpi_notes:
                     driver = retail_kpi_driver(feature_df, name)
                     if driver:
-                        kpi_notes[name] = f"Driven by {driver}. {kpi_notes[name]}"
+                        kpi_notes[name] = (driver, kpi_notes[name])
+                    else:
+                        kpi_notes[name] = ("No matching signal in this run", kpi_notes[name])
                 for col, (name, score) in zip(cscore_cols, retail_kpi_scores.items()):
                     with col:
-                        render_metric_card(name, risk_band(float(score)), kpi_notes.get(name, "Current planning classification."))
+                        band = risk_band(float(score))
+                        band_key = band.lower() if band.lower() in {"high", "medium", "low"} else "low"
+                        key_signal, context_note = kpi_notes.get(name, ("No matching signal in this run", "Current planning classification."))
+                        st.markdown(
+                            f"<div class='risk-indicator-card lv-{band_key}'>"
+                            f"<div class='risk-indicator-label'>{escape(name)}</div>"
+                            f"<div class='risk-indicator-level lv-{band_key}'>{escape(band)}</div>"
+                            "<div class='risk-indicator-key'><span class='risk-indicator-key-label'>Key signal</span>"
+                            f"<span class='risk-indicator-key-value'>{escape(key_signal)}</span></div>"
+                            f"<div class='risk-indicator-note'>{escape(context_note)}</div>"
+                            "</div>",
+                            unsafe_allow_html=True,
+                        )
 
                 st.markdown('<div class="small-header">Change since previous run</div>', unsafe_allow_html=True)
                 render_previous_run_comparison(feature_df, st.session_state.get("previous_run"))

@@ -1504,6 +1504,71 @@
     .st-key-results_page .metric-value.level-low, .st-key-results_page .headline-value.lv-low { color: #16A34A; }
     .st-key-results_page .decision-title { font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--t); margin-bottom: 10px; }
     .st-key-results_page :is(.decision-body, .metric-note) { font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--t2); }
+    /* A clear signal-to-review hierarchy for the two command-center sections. */
+    .st-key-results_page .decision-grid { gap: 14px; margin-top: 10px; }
+    .st-key-results_page .decision-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 258px;
+        padding: 16px 18px;
+        border-left-width: 3px;
+    }
+    .st-key-results_page .decision-card.lv-high { border-left-color: #EF4444; }
+    .st-key-results_page .decision-card.lv-medium { border-left-color: #F59E0B; }
+    .st-key-results_page .decision-card.lv-low { border-left-color: #22C55E; }
+    .st-key-results_page .decision-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .st-key-results_page .decision-priority {
+        border: 1px solid var(--bl);
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1.2;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+    .st-key-results_page .decision-priority.lv-high { color: #DC2626; border-color: rgba(239,68,68,.25); background: rgba(239,68,68,.08); }
+    .st-key-results_page .decision-priority.lv-medium { color: #D97706; border-color: rgba(245,158,11,.28); background: rgba(245,158,11,.10); }
+    .st-key-results_page .decision-priority.lv-low { color: #16A34A; border-color: rgba(34,197,94,.25); background: rgba(34,197,94,.10); }
+    .st-key-results_page .decision-kicker { color: var(--t3); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+    .st-key-results_page .decision-signal { color: var(--t); font-size: 17px; font-weight: 700; line-height: 1.25; margin-bottom: 4px; }
+    .st-key-results_page .decision-title { color: var(--t2); font-size: 13px; font-weight: 600; margin-bottom: 11px; }
+    .st-key-results_page .decision-owner-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid var(--bl); }
+    .st-key-results_page .decision-owner-row .decision-label { margin: 0; color: var(--t3); font-size: 11px; }
+    .st-key-results_page .decision-owner { color: var(--t); font-size: 12px; font-weight: 600; }
+    .st-key-results_page .decision-detail { padding-top: 10px; }
+    .st-key-results_page .decision-detail .decision-label { color: var(--t3); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+    .st-key-results_page .decision-detail .decision-body { font-size: 12px; line-height: 1.45; }
+    .st-key-results_page .decision-review { margin-top: auto; padding: 10px 11px; border: 1px solid var(--bl); border-radius: 5px; background: var(--s2); }
+    .st-key-results_page .risk-indicator-card {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 176px;
+        padding: 15px 16px;
+        border: 1px solid var(--bl);
+        border-top: 3px solid var(--bl);
+        border-radius: 6px;
+        background: var(--sf);
+    }
+    .st-key-results_page .risk-indicator-card.lv-high { border-top-color: #EF4444; }
+    .st-key-results_page .risk-indicator-card.lv-medium { border-top-color: #F59E0B; }
+    .st-key-results_page .risk-indicator-card.lv-low { border-top-color: #22C55E; }
+    .st-key-results_page .risk-indicator-label { color: var(--t2); font-size: 12px; font-weight: 600; line-height: 1.35; }
+    .st-key-results_page .risk-indicator-level { font-size: 21px; font-weight: 700; line-height: 1.2; margin: 8px 0 12px; }
+    .st-key-results_page .risk-indicator-level.lv-high { color: #DC2626; }
+    .st-key-results_page .risk-indicator-level.lv-medium { color: #D97706; }
+    .st-key-results_page .risk-indicator-level.lv-low { color: #16A34A; }
+    .st-key-results_page .risk-indicator-key { display: flex; flex-direction: column; gap: 3px; padding-top: 10px; border-top: 1px solid var(--bl); }
+    .st-key-results_page .risk-indicator-key-label { color: var(--t3); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+    .st-key-results_page .risk-indicator-key-value { color: var(--t); font-size: 12px; font-weight: 600; line-height: 1.35; }
+    .st-key-results_page .risk-indicator-note { color: var(--t2); font-size: 11px; line-height: 1.4; margin-top: 7px; }
     .headline-list { margin: 0; padding-left: 18px; list-style: disc; }
     .headline-list li { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--t); }
     .st-key-results_page .headline-sub { font-size: 12px; font-weight: 600; margin-left: 6px; }
