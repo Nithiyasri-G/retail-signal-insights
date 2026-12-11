@@ -54,6 +54,7 @@ def _section(label: str) -> None:
 CONTEXT_VALIDATION = {
     "cpi": "Review category sales, basket mix, customer traffic, pricing and promotions to determine whether inflation is changing customer behaviour.",
     "news": "Ask the category owner to confirm whether this event touches a specific category, product or geography before it is used in a planning decision.",
+    "weather": "Check the NOAA alert area against monitored store locations in the Operational Impact Center before assessing local demand or supply effects.",
 }
 
 
@@ -61,15 +62,15 @@ def _render_context_only(signal_row: Dict[str, Any], reason: str) -> None:
     """Lighter view for market-context signals: no store inventory calculation is run."""
     _section("2. Market context")
     area = str(signal_row.get("Signal Area", "") or "")
-    kind = "news" if "news" in area.lower() else "cpi"
+    kind = "weather" if "weather" in area.lower() else "news" if "news" in area.lower() else "cpi"
     st.info(reason)
     kv_list(
         [
             ("Signal", escape(f"{area} ({signal_row.get('Level', '')}) from {signal_row.get('Source', '')}")),
             ("Possible business impact", escape(str(signal_row.get("Business Impact", "") or "Not supplied"))),
             ("Planning review direction", "Review"),
-            ("Category/geography mapping", "Not mapped to a product category" if kind == "cpi" else "Not mapped"),
-            ("Recommended validation", escape(CONTEXT_VALIDATION[kind] if kind == "news" or "cpi" in area.lower() or "inflation" in area.lower() else str(signal_row.get("Recommended Action", "")))),
+            ("Category/geography mapping", "See alert-to-store match" if kind == "weather" else "Not mapped to a product category" if kind == "cpi" else "Not mapped"),
+            ("Recommended validation", escape(CONTEXT_VALIDATION[kind])),
         ]
     )
 
@@ -172,6 +173,20 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
             st.caption("Reference signals (no run in this session). Use Run intelligence in the left panel to use live signals.")
     else:
         st.caption(f"Signals from the run of {format_timestamp(run.get('timestamp', '')) or 'this session'} ({len(signal_log)} signals).")
+        source_labels = {
+            "gnews": "Retail News / GNews",
+            "bls": "CPI / BLS",
+            "fda": "Product Recalls / openFDA",
+            "weather": "Weather / NOAA",
+        }
+        empty_sources = []
+        for source_key, source_label in source_labels.items():
+            source_result = (run.get("results") or {}).get(source_key)
+            if source_result is not None and not source_result.get("rows"):
+                state = "failed" if source_result.get("status") == "failed" else "no signal rows"
+                empty_sources.append(f"{source_label}: {state}")
+        if empty_sources:
+            st.caption("No signals were returned from: " + " · ".join(empty_sources))
 
     # ------------------------------------------------------------------ 1. signal
     _section("1. Market signal")
@@ -195,9 +210,16 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
         f"Selected: {signal_row.get('Signal ID', '')} · {signal_row.get('Signal Area', '')}"
         + (" · click a row to choose another signal." if clicked is None else ".")
     )
-
     # Market-context signals (headline/fuel CPI, unmapped news) are not sized against store inventory.
     mode, mode_reason = planning_mode(signal_row)
+    if "weather" in str(signal_row.get("Signal Area", "")).lower():
+        reached = _weather_reached_store_ids(run, signal_row)
+        if reached is not None and not reached:
+            mode = "context"
+            mode_reason = (
+                "The NOAA alert did not intersect any monitored store in this run. Store demand and supply figures "
+                "would describe baseline context only, so no store-level weather impact is presented."
+            )
     if mode == "context":
         st.session_state.pop("demand_plan_result", None)
         _render_context_only(signal_row, mode_reason)
@@ -216,8 +238,12 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
     store_options: Dict[str, str] = {}
     for _, row in store_master.iterrows():
         store_id = str(row["Store ID"])
+        # Weather calculations are valid only for stores reached by a NOAA alert.
+        # Do not let an in-state but unaffected store enter the planner as baseline context.
+        if reached_store_ids is not None and store_id not in reached_store_ids:
+            continue
         closed = str(row.get("Operating Status", "Open")) == "Closed"
-        if closed and not admin:
+        if closed and not admin and not (reached_store_ids is not None and store_id in reached_store_ids):
             continue  # closed stores get no new planning calculation; historical review is Admin-only
         in_scope = not exposed_store_ids or store_id in exposed_store_ids
         suffix = "" if in_scope else "  (not exposed to this signal)"
@@ -230,6 +256,13 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
         if closed:
             suffix = "  (Closed - historical review only)" + suffix
         store_options[f"{store_id} - {row['Store Name']}{suffix}"] = store_id
+
+    if not store_options:
+        st.info(
+            "The NOAA alert match does not resolve to an available planning store. "
+            "Review the store mapping in the Operational Impact Center; no store-level figures are shown."
+        )
+        return
 
     # Default to a store the signal actually reaches, so the two views line up.
     default_index = 0
@@ -248,15 +281,16 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
         "Store (illustrative internal data)",
         list(store_options.keys()),
         index=default_index,
-        help="Stores the selected signal does not reach are marked; you can still open one as baseline context.",
+        help=(
+            "For weather signals, only stores reached by a NOAA alert are available. Other signal types use their mapped geography or all stores."
+        ),
     )
     selected_store_id = store_options[selected_store_label]
 
     if exposed_store_ids and selected_store_id not in exposed_store_ids:
         st.warning(
             f"Store {selected_store_id} is outside this signal's geography. {store_scope_basis} "
-            "The figures below are this store's baseline position, not its exposure to this signal, "
-            "and they will not reconcile with the Operational Impact Center."
+            "No planning calculation is available for this store."
         )
     elif reached_store_ids is not None and selected_store_id not in reached_store_ids:
         st.caption(
@@ -382,10 +416,19 @@ def render_demand_planner_view(nvidia_key: str, nvidia_model: str) -> None:
             ]
         )
 
+        scope_evidence = str(plan.get("Scope Basis", ""))
+        if "recall" in str(plan.get("Signal Area", "")).lower():
+            scope_evidence += " Category scope supports review; confirm the exact UPC/lot match in OIC before treating products as affected."
         plan_rows: List[Tuple[str, str]] = [
-            ("Signal", f"{plan.get('Signal Area', '')} ({plan.get('Signal Level', '')}) from {plan.get('Signal Source', '')}"),
+            ("Signal", f"{plan.get('Signal Area', '')} ({plan.get('Signal Level', '')})"),
+            ("Signal source", str(plan.get("Signal Source", ""))),
             ("Scope", f"{plan.get('Products In Scope', 0)} of {plan.get('Products In Store', 0)} products: {plan.get('Category Scope', '')}"),
-            ("Why this scope", str(plan.get("Scope Basis", ""))),
+            ("Signal-to-scope evidence", scope_evidence),
+            *(
+                [("Store match", f"NOAA alert intersection confirmed for Store {plan.get('Selected Store ID', '')}; see Weather evidence in the Operational Impact Center.")]
+                if "weather" in str(plan.get("Signal Area", "")).lower()
+                else []
+            ),
             ("Selected Store ID", str(plan.get("Selected Store ID", ""))),
             ("Selected Store", str(plan.get("Selected Store Name", ""))),
             ("Number of stores evaluated", str(plan.get("Stores Evaluated", 1))),

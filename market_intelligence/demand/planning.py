@@ -137,8 +137,8 @@ HISTORICAL_REFERENCE_NOTE = (
     "Historical Sales Reference is shown for comparison only. It does not change the current baseline supply-gap calculation."
 )
 NO_NEWS_MAPPING_NOTE = (
-    "Not calculated by design: this news event does not name products, categories or stores that can be mapped, "
-    "so a product-level supply gap would not reflect it."
+    "No product-level figures are shown because this news signal is not linked to a specific product, category or store. "
+    "Confirm its relevance with the category owner before using it in a forecast decision."
 )
 
 # Plan keys are kept stable for callers; these are the labels a planner reads.
@@ -169,7 +169,7 @@ def planning_mode(signal_row: Dict[str, Any]) -> Tuple[str, str]:
         return "context", NO_NEWS_MAPPING_NOTE
     reason = basis.strip().rstrip(".")
     reason = reason[:1].lower() + reason[1:] if reason else "this signal is not mapped to product categories"
-    return "context", f"Not calculated by design: {reason}, so a product-level supply gap would not reflect this signal."
+    return "context", f"No product-level figures are shown because {reason}; a store supply gap would not establish impact from this signal."
 
 
 def classify_planning_direction(signal_row: Dict[str, Any]) -> str:

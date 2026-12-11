@@ -18,6 +18,12 @@ def init_app_state(ctx) -> None:
     st.session_state.setdefault("fda_limit", 20)
     st.session_state.setdefault("weather_area", "TX, GA")
     st.session_state.setdefault("weather_limit", 5)
+    # Configure widgets are hidden on Results. Reassign their current values before
+    # rendering so Streamlit keeps them when it cleans up widgets from the previous view.
+    for key in ("news_keywords_text", "gnews_period", "max_news", "fda_query", "fda_limit", "weather_area", "weather_limit"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
     st.session_state.setdefault("apify_geo", "US")
     st.session_state.setdefault("apify_time_range", APIFY_SAFE_TIME_RANGE)
     st.session_state.setdefault("apify_max_keywords", APIFY_HARD_KEYWORD_LIMIT)
