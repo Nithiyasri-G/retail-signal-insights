@@ -276,7 +276,7 @@ def render_weather_incident_tab(incidents: List[Dict[str, Any]], nvidia_key: str
 
     if history_df.empty:
         st.info(
-            "No live weather incidents were found in the current run, and no earlier live weather incidents are saved here yet. "
+            "No earlier weather incidents to display. "
             "What-if scenarios remain in the separate What-if scenario tab."
         )
     else:
